@@ -1,6 +1,6 @@
 [project]
 name = "levin-guard"
-version = "0.1.0"
+version = "0.1.1"
 description = "A proof-checked policy gate for AI agents' tool calls: an MCP proxy, a prover and replayable receipts"
 readme = "README.md"
 license = "MIT"
@@ -37,6 +37,10 @@ packages = ["levin_guard"]
 # `levin-guard install-solvers` from an installed package: the script and its pins.
 "tools/install_solvers.sh" = "levin_guard/_tools/tools/install_solvers.sh"
 "tools/versions.lock" = "levin_guard/_tools/tools/versions.lock"
+# `levin-guard examples` and `levin-guard demo` from an installed package: the sample policies
+# and the stand-in GitHub server.
+"examples" = "levin_guard/_examples"
+"demos/github/server.py" = "levin_guard/_demo/github_server.py"
 
 [tool.hatch.build.targets.sdist]
 include = ["levin_guard", "tools", "examples", "tests", "README.md", "LICENSE", "action.yml"]

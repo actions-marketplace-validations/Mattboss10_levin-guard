@@ -1,6 +1,6 @@
 """levin-guard: check a policy, replay receipts, or put the gate in front of an MCP server.
 
-levin-guard check POLICY.json [--steps 8] [--proofs DIR]
+levin-guard check POLICY.json [--steps 8] [--proofs DIR] [-v]
     Could any sequence of calls the rules allow break a goal? Exit 0: proved for any
     number of calls (or up to --steps); 1: a hole, with the calls that break the goal;
     2: no answer or a broken policy. Every answer is checked before it is printed.
@@ -9,6 +9,10 @@ levin-guard replay POLICY.json RECEIPTS.jsonl
 levin-guard install-solvers
     Build the pinned solver (CaDiCaL) and proof checker (cake_lpr) that `check` uses, into
     ~/.levin-guard-tools (or $LEVIN_TOOLS_DIR). Needs git, make, gcc and g++.
+levin-guard examples [NAME]
+    List the sample policies, or print one (levin-guard examples files-v2 > policy.json).
+levin-guard demo [--pace 1] [--keep DIR]
+    The GitHub MCP attack, found, stopped and receipted, in about a minute, on this machine.
 levin-guard proxy POLICY.json [--receipts FILE] -- COMMAND [ARGS...]
     Serve an MCP server on stdin/stdout that forwards to the MCP server started by
     COMMAND, through the gate.
@@ -34,22 +38,13 @@ def load_policy(path: Path) -> dict[str, Any]:
 
 def _check(args: argparse.Namespace) -> int:
     from levin_guard.prover import analyse, encode
+    from levin_guard.report import describe
 
     policy = load_policy(args.policy)
     report = analyse(policy, args.steps)
     verdict = report["verdict"]
-    print(f"{policy['name']}: {verdict}")
-    for check in report.get("checks", []) + ([report["induction"]] if "induction" in report else []):
-        what = "proof checked by cake_lpr" if check.outcome == "unsat" else "model checked"
-        print(
-            f"  {check.outcome:6} {what if check.checked else 'NOT CHECKED: ' + check.reason}"
-            f"  ({check.variables} variables, {check.solve_seconds + check.check_seconds:.2f} s)"
-        )
-    if "counterexample" in report:
-        print("  calls that break a goal:")
-        for tool, call_args in report["readable"]:
-            print(f"    {tool} {json.dumps(call_args)}")
-        print(f"  replayed through the gate: {report['replay']}")
+    for line in describe(report, args.verbose):
+        print(line)
     if args.proofs is not None and verdict.startswith("proved"):
         args.proofs.mkdir(parents=True, exist_ok=True)
         from levin_guard.core.dimacs import serialize_cnf
@@ -98,6 +93,39 @@ def _install(args: argparse.Namespace) -> int:
     return subprocess.run(["bash", str(script), "cadical", "cake_lpr"], env=env, check=False).returncode
 
 
+def _examples_dir() -> Path:
+    here = Path(__file__).resolve().parent
+    for candidate in (here.parent / "examples", here / "_examples"):  # a checkout, or an installed copy
+        if candidate.is_dir():
+            return candidate
+    raise FileNotFoundError("the sample policies are missing from this installation")
+
+
+def _examples(args: argparse.Namespace) -> int:
+    folder = _examples_dir()
+    if args.name is None:
+        for path in sorted(folder.glob("*.json")):
+            print(path.stem)
+        print("\nNAME-v1 has a hole and NAME-v2 is the fix. To start from one:")
+        print("  levin-guard examples files-v2 > policy.json")
+        return 0
+    path = folder / f"{args.name.removesuffix('.json')}.json"
+    if not path.is_file():
+        print(
+            f"levin-guard: no sample policy named {args.name}; `levin-guard examples` lists them",
+            file=sys.stderr,
+        )
+        return 2
+    sys.stdout.write(path.read_text())
+    return 0
+
+
+def _demo(args: argparse.Namespace) -> int:
+    from levin_guard.demo import run
+
+    return run(args.pace, args.keep)
+
+
 def _proxy(args: argparse.Namespace) -> int:
     import anyio
 
@@ -135,6 +163,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     c.add_argument("policy", type=Path)
     c.add_argument("--steps", type=int, default=8, help="longest sequence checked before induction")
     c.add_argument("--proofs", type=Path, help="write the checked formulas here")
+    c.add_argument("-v", "--verbose", action="store_true", help="show every proof and its solver time")
     c.set_defaults(run=_check)
     r = sub.add_parser("replay", help="recheck every decision in a receipt file or folder")
     r.add_argument("policy", type=Path)
@@ -146,6 +175,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     k.set_defaults(run=_keygen)
     i = sub.add_parser("install-solvers", help="build the pinned solver and proof checker for check")
     i.set_defaults(run=_install)
+    e = sub.add_parser("examples", help="list the sample policies, or print one to start from")
+    e.add_argument("name", nargs="?", help="a sample policy, for example files-v2")
+    e.set_defaults(run=_examples)
+    d = sub.add_parser(
+        "demo", help="run the GitHub MCP attack demo: find the hole, stop it, replay the receipts"
+    )
+    d.add_argument(
+        "--pace", type=float, default=0.0, help="stretch the pauses by this factor (1 is about a minute)"
+    )
+    d.add_argument("--keep", type=Path, help="keep the policies, key and receipts in this folder")
+    d.set_defaults(run=_demo)
     p = sub.add_parser("proxy", help="serve the gate in front of an MCP server")
     p.add_argument("policy", type=Path)
     p.add_argument("--receipts", type=Path, help="folder for receipts, one file per agent session")

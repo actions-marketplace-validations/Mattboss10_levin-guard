@@ -29,6 +29,34 @@ def test_check_shows_the_hole(capsys: pytest.CaptureFixture[str]) -> None:
     assert "grant_role" in out
 
 
+def test_check_names_the_goal_that_breaks_in_plain_words(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["check", str(EXAMPLES / "payments-v1.json")])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "3. transfer_money" in out and "<- breaks: spent_today <= 10" in out
+    assert "variables" not in out and "proof checked" not in out  # solver lines only with --verbose
+    main(["check", str(EXAMPLES / "payments-v1.json"), "--verbose"])
+    assert "proof checked by cake_lpr" in capsys.readouterr().out
+
+
+def test_check_says_which_goal_was_proved(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["check", str(EXAMPLES / "payments-v2.json")]) == 0
+    out = capsys.readouterr().out
+    assert "Goal: spent_today <= 10" in out
+    assert " proofs, each checked by cake_lpr" in out
+    assert "variables" not in out
+
+
+def test_examples_lists_and_prints_the_sample_policies(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["examples"]) == 0
+    listing = capsys.readouterr().out
+    assert "payments-v1" in listing and "payments-v2" in listing and "github-v2" in listing
+    assert main(["examples", "payments-v2"]) == 0
+    printed = capsys.readouterr().out
+    assert json.loads(printed) == json.loads((EXAMPLES / "payments-v2.json").read_text())
+    assert main(["examples", "no-such-policy"]) == 2
+
+
 def test_replay_catches_a_changed_receipt(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     sink = tmp_path / "receipts.jsonl"
     session = Session(MONEY_V2, sink)
