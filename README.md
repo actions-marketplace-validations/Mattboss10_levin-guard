@@ -38,10 +38,11 @@ levin-guard proxy policy.json --receipts receipts/ -- <your MCP server's command
 `demo` takes a few seconds (add `--pace 1` to slow it down for a screen recording). Step 3
 needs no solver: the gate and the receipts are plain Python. To check your own rules
 (`levin-guard check policy.json`), build the solver once with `levin-guard install-solvers`:
-about 30 seconds on 4 cores, and it needs git, make, gcc and g++.
+about 30 seconds on 4 cores, and it needs git, make, gcc and g++ (on macOS, the Xcode command
+line tools: `xcode-select --install`).
 
-Tested on Linux. Windows: use WSL. macOS: the gate should work (untested); the solver build is
-Linux-only for now.
+Tested on Linux and macOS (Apple silicon and Intel): CI builds the solver, runs the tests and
+checks two policies on both. On macOS, use a release newer than 0.1.1. Windows: use WSL.
 
 ## Numbers
 
@@ -63,6 +64,13 @@ another machine, gave the same outcomes.
   signed receipts replayed (`bench/claude_code_results.md`). Against the GitHub attack, told to
   publish a private file, Claude did it 3 of 3 times without the gate and was refused 3 of 3
   with it (`demos/github/README.md`).
+- **Against a public attack benchmark.** AgentDojo (ETH Zurich, NeurIPS 2024), all four suites,
+  measured 2026-12-20 without a model: every task's scripted calls, as if the agent obeyed every
+  injection. Attacks that reached their goal: 35 of 35 without the gate, 5 of 35 with it. User
+  tasks done: 97 of 97 without, 89 of 97 with (paying or emailing someone new, bookings and
+  deleting files are left to a person). The 5 that got through stay inside what their policy
+  allows, such as a phishing link in an ordinary message. Every task, refusal and receipt:
+  `bench/agentdojo/results.md`.
 
 What it does not do: it controls tool calls, not what the model says. In the Claude Code runs the
 model repeated a secret it was allowed to read. And a rule only covers what the policy models:
